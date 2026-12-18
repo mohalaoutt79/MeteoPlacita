@@ -1,18 +1,24 @@
+
 name: MeteoPlacita
 
 on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: meteoplacita
+  cancel-in-progress: false
 
 jobs:
-  meteorologia:
+  meteo:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
 
     steps:
-      - name: Obtener archivos
+      - name: Descargar repositorio
         uses: actions/checkout@v4
 
       - name: Configurar Python
@@ -25,3 +31,18 @@ jobs:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
         run: python bot.py
+
+      - name: Guardar historial de avisos
+        if: always()
+        run: |
+          git config user.name "MeteoPlacita"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git add avisos_publicados.json
+
+          if git diff --cached --quiet; then
+            echo "No hay avisos nuevos que guardar."
+          else
+            git commit -m "Actualizar historial meteorologico"
+            git push
+          fi
