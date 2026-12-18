@@ -249,6 +249,19 @@ avisos.sort(
 print("Avisos encontrados:", len(avisos))
 print("Avisos registrados:", len(publicados))
 
+# INICIALIZACION DEL HISTORIAL
+
+if os.environ.get("INICIALIZAR_HISTORIAL") == "true":
+    for aviso in avisos:
+        publicados.add(identificar_aviso(aviso))
+
+    guardar_historial()
+
+    print("Historial inicializado correctamente.")
+    print("Total de avisos registrados:", len(publicados))
+    print("No se han enviado mensajes a Discord.")
+    raise SystemExit(0)
+
 contador = 0
 repetidos = 0
 
