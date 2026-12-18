@@ -12,7 +12,7 @@ import hashlib
 from pathlib import Path
 
 # ==========================================
-# CONFIGURACION DE METEOPLACITA
+# METEOPLACITA 3.0 - CONFIGURACION
 # ==========================================
 
 TOKEN = os.environ["DISCORD_TOKEN"]
@@ -24,7 +24,12 @@ DISCORD_URL = f"https://discord.com/api/v10/channels/{CHANNEL_ID}/messages"
 
 IMAGENES_URL = "https://raw.githubusercontent.com/mohalaoutt79/MeteoPlacita/main/imagenes/"
 
+MAX_AVISOS = 5
 HISTORIAL = Path("avisos_publicados.json")
+
+# ==========================================
+# SISTEMA ANTIDUPLICADOS
+# ==========================================
 
 if HISTORIAL.exists():
     publicados = set(
@@ -35,10 +40,7 @@ else:
 
 
 def identificar_aviso(aviso):
-    contenido = (
-        aviso["titulo"] + "|" +
-        aviso["descripcion"]
-    )
+    contenido = aviso["titulo"] + "|" + aviso["descripcion"]
 
     return hashlib.sha256(
         contenido.encode("utf-8")
@@ -54,8 +56,10 @@ def guardar_historial():
     )
 
     temporal.replace(HISTORIAL)
+
+
 # ==========================================
-# FENOMENOS METEOROLOGICOS
+# DETECTAR FENOMENO METEOROLOGICO
 # ==========================================
 
 def normalizar(texto):
@@ -116,7 +120,7 @@ def detectar_fenomeno(titulo):
 
 
 # ==========================================
-# EXTRAER FECHAS DEL AVISO
+# EXTRAER FECHAS
 # ==========================================
 
 def extraer_fechas(descripcion):
@@ -145,12 +149,12 @@ def extraer_fechas(descripcion):
 
 
 # ==========================================
-# OBTENER AVISOS DE AEMET
+# CONSULTAR AEMET
 # ==========================================
 
 solicitud = urllib.request.Request(
     RSS_URL,
-    headers={"User-Agent": "MeteoPlacita/2.0"}
+    headers={"User-Agent": "MeteoPlacita/3.0"}
 )
 
 with urllib.request.urlopen(solicitud, timeout=30) as respuesta:
@@ -160,7 +164,7 @@ raiz = ET.fromstring(datos)
 avisos = []
 
 # ==========================================
-# CLASIFICAR LOS AVISOS
+# CLASIFICAR AVISOS
 # ==========================================
 
 for item in raiz.findall(".//item"):
@@ -232,6 +236,7 @@ for item in raiz.findall(".//item"):
         "fin": fin
     })
 
+
 # ==========================================
 # ORDENAR POR NIVEL DE PELIGRO
 # ==========================================
@@ -242,24 +247,28 @@ avisos.sort(
 )
 
 print("Avisos encontrados:", len(avisos))
+print("Avisos registrados:", len(publicados))
+
+contador = 0
+repetidos = 0
 
 # ==========================================
 # PUBLICAR EN DISCORD
 # ==========================================
 
-MAX_AVISOS = 5
-contador = 0
-
 for aviso in avisos:
 
     if contador >= MAX_AVISOS:
+        print("Limite de publicaciones alcanzado.")
         break
 
     identificador = identificar_aviso(aviso)
 
     if identificador in publicados:
+        repetidos += 1
         print("Aviso repetido:", aviso["titulo"])
         continue
+
     campos = []
 
     if aviso["inicio"] and aviso["fin"]:
@@ -274,8 +283,7 @@ for aviso in avisos:
                 "name": "📅 Fin del aviso",
                 "value": aviso["fin"],
                 "inline": True
-            },
-           
+            }
         ])
 
     campos.extend([
@@ -323,8 +331,6 @@ for aviso in avisos:
         }
     }
 
-    # AÑADIR IMAGEN SEGUN EL FENOMENO
-
     if aviso["imagen"]:
 
         embed["image"] = {
@@ -349,19 +355,21 @@ for aviso in avisos:
         headers={
             "Authorization": f"Bot {TOKEN}",
             "Content-Type": "application/json",
-            "User-Agent": "MeteoPlacita/2.0"
+            "User-Agent": "MeteoPlacita/3.0"
         },
         method="POST"
     )
+
     try:
         with urllib.request.urlopen(
             peticion, timeout=30
         ) as respuesta:
             print("Publicado:", aviso["titulo"])
             print("Estado HTTP:", respuesta.status)
+
             publicados.add(identificador)
             guardar_historial()
-                        contador += 1
+            contador += 1
 
     except urllib.error.HTTPError as error:
         print("Error HTTP:", error.code)
@@ -370,5 +378,14 @@ for aviso in avisos:
 
     time.sleep(2)
 
+# ==========================================
+# RESUMEN DE LA EJECUCION
+# ==========================================
+
+print("-----------------------------------")
+print("METEOPLACITA 3.0")
+print("Avisos encontrados:", len(avisos))
+print("Nuevos avisos publicados:", contador)
+print("Avisos repetidos omitidos:", repetidos)
+print("Total de avisos registrados:", len(publicados))
 print("Ejecucion finalizada correctamente.")
-  
