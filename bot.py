@@ -1,3 +1,4 @@
+
 import os
 import json
 import urllib.request
@@ -6,8 +7,11 @@ import xml.etree.ElementTree as ET
 import html
 import re
 import time
+import unicodedata
 
-# CONFIGURACION
+# ==========================================
+# CONFIGURACION DE METEOPLACITA
+# ==========================================
 
 TOKEN = os.environ["DISCORD_TOKEN"]
 CHANNEL_ID = os.environ["DISCORD_CHANNEL_ID"]
@@ -16,13 +20,107 @@ RSS_URL = "https://www.aemet.es/documentos_d/eltiempo/prediccion/avisos/rss/CAP_
 
 DISCORD_URL = f"https://discord.com/api/v10/channels/{CHANNEL_ID}/messages"
 
+IMAGENES_URL = "https://raw.githubusercontent.com/mohalaoutt79/MeteoPlacita/main/imagenes/"
+
 MAX_AVISOS = 3
 
+# ==========================================
+# FENOMENOS METEOROLOGICOS
+# ==========================================
+
+def normalizar(texto):
+    return "".join(
+        caracter
+        for caracter in unicodedata.normalize("NFD", texto.lower())
+        if unicodedata.category(caracter) != "Mn"
+    )
+
+
+def detectar_fenomeno(titulo):
+
+    texto = normalizar(titulo.split(".")[0])
+
+    fenomenos = [
+        (
+            ["costeros", "costero", "oleaje"],
+            "🌊 Fenómenos costeros",
+            "costeros.jpg"
+        ),
+        (
+            ["tormenta"],
+            "⛈️ Tormentas",
+            "tormentas.jpg"
+        ),
+        (
+            ["lluvia", "precipitacion"],
+            "🌧️ Lluvias intensas",
+            "lluvias.jpg"
+        ),
+        (
+            ["nieve", "nevada"],
+            "❄️ Nevadas",
+            "nevada.jpg"
+        ),
+        (
+            ["viento"],
+            "💨 Fuertes vientos",
+            "viento.jpg"
+        ),
+        (
+            ["temperaturas maximas", "calor"],
+            "🌡️ Temperaturas máximas",
+            "calor.jpg"
+        ),
+        (
+            ["temperaturas minimas", "frio", "helada"],
+            "🥶 Temperaturas mínimas",
+            "frio.jpg"
+        )
+    ]
+
+    for palabras, nombre, imagen in fenomenos:
+        if any(palabra in texto for palabra in palabras):
+            return nombre, imagen
+
+    return "🌦️ Aviso meteorológico", None
+
+
+# ==========================================
+# EXTRAER FECHAS DEL AVISO
+# ==========================================
+
+def extraer_fechas(descripcion):
+
+    patron = (
+        r"(\d{1,2}:\d{2})\s+"
+        r"(\d{2}-\d{2}-\d{4})\s*"
+        r"(CEST|CET)?"
+    )
+
+    fechas = re.findall(
+        patron,
+        descripcion,
+        flags=re.IGNORECASE
+    )
+
+    def formatear(fecha):
+        hora, dia, zona = fecha
+        dia = dia.replace("-", "/")
+        return f"{dia} · {hora} {zona}".strip()
+
+    if len(fechas) >= 2:
+        return formatear(fechas[0]), formatear(fechas[1])
+
+    return None, None
+
+
+# ==========================================
 # OBTENER AVISOS DE AEMET
+# ==========================================
 
 solicitud = urllib.request.Request(
     RSS_URL,
-    headers={"User-Agent": "MeteoPlacita/1.0"}
+    headers={"User-Agent": "MeteoPlacita/2.0"}
 )
 
 with urllib.request.urlopen(solicitud, timeout=30) as respuesta:
@@ -31,7 +129,9 @@ with urllib.request.urlopen(solicitud, timeout=30) as respuesta:
 raiz = ET.fromstring(datos)
 avisos = []
 
+# ==========================================
 # CLASIFICAR LOS AVISOS
+# ==========================================
 
 for item in raiz.findall(".//item"):
 
@@ -66,18 +166,45 @@ for item in raiz.findall(".//item"):
     else:
         continue
 
+    titulo_limpio = re.sub(
+        r"^Aviso\.\s*Nivel\s+(rojo|naranja|amarillo)\.\s*",
+        "",
+        titulo,
+        flags=re.IGNORECASE
+    ).strip()
+
+    fenomeno, imagen = detectar_fenomeno(titulo_limpio)
+
+    partes = titulo_limpio.split(".", 1)
+
+    zona = (
+        partes[1].strip().rstrip(".")
+        if len(partes) > 1
+        else "Consultar aviso oficial"
+    )
+
+    inicio, fin = extraer_fechas(descripcion)
+
     avisos.append({
         "titulo": titulo,
+        "titulo_limpio": titulo_limpio,
         "descripcion": descripcion,
         "enlace": enlace,
         "color": color,
         "emoji": emoji,
         "nivel": nivel,
         "peligro": peligro,
-        "prioridad": prioridad
+        "prioridad": prioridad,
+        "fenomeno": fenomeno,
+        "imagen": imagen,
+        "zona": zona,
+        "inicio": inicio,
+        "fin": fin
     })
 
+# ==========================================
 # ORDENAR POR NIVEL DE PELIGRO
+# ==========================================
 
 avisos.sort(
     key=lambda aviso: aviso["prioridad"],
@@ -86,15 +213,63 @@ avisos.sort(
 
 print("Avisos encontrados:", len(avisos))
 
+# ==========================================
 # PUBLICAR EN DISCORD
+# ==========================================
 
 for aviso in avisos[:MAX_AVISOS]:
 
-    titulo_limpio = re.sub(
-        r"^Aviso\.\s*Nivel\s+(rojo|naranja|amarillo)\.\s*",
-        "",
-        aviso["titulo"],
-        flags=re.IGNORECASE
+    campos = []
+
+    if aviso["inicio"] and aviso["fin"]:
+
+        campos.extend([
+            {
+                "name": "📅 Inicio del aviso",
+                "value": aviso["inicio"],
+                "inline": True
+            },
+            {
+                "name": "📅 Fin del aviso",
+                "value": aviso["fin"],
+                "inline": True
+            },
+            {
+                "name": "\u200b",
+                "value": "\u200b",
+                "inline": False
+            }
+        ])
+
+    campos.extend([
+        {
+            "name": "⚠️ Nivel de peligro",
+            "value": aviso["peligro"],
+            "inline": True
+        },
+        {
+            "name": "📡 Fuente oficial",
+            "value": "AEMET",
+            "inline": True
+        },
+        {
+            "name": "🔗 Más información",
+            "value": (
+                "[Consultar aviso oficial]"
+                f'({aviso["enlace"]})'
+                if aviso["enlace"].startswith("https://")
+                else "[Consultar AEMET](https://www.aemet.es)"
+            ),
+            "inline": False
+        }
+    ])
+
+    descripcion_embed = (
+        f'## {aviso["fenomeno"]}\n'
+        f'**📍 Zona afectada**\n'
+        f'{aviso["zona"]}\n\n'
+        f'**📋 Información oficial**\n'
+        f'{aviso["descripcion"][:3000]}'
     )
 
     embed = {
@@ -103,38 +278,23 @@ for aviso in avisos[:MAX_AVISOS]:
             "url": "https://www.aemet.es"
         },
         "title": f'{aviso["emoji"]} AVISO {aviso["nivel"]}',
-        "description": (
-            f'## {titulo_limpio}\n'
-            f'**📋 Información del aviso**\n'
-            f'{aviso["descripcion"][:3000]}'
-        ),
+        "description": descripcion_embed,
         "color": aviso["color"],
-        "fields": [
-            {
-                "name": "⚠️ Nivel de peligro",
-                "value": aviso["peligro"],
-                "inline": True
-            },
-            {
-                "name": "📡 Fuente oficial",
-                "value": "AEMET",
-                "inline": True
-            },
-            {
-                "name": "🔗 Más información",
-                "value": (
-                    "[Consultar aviso oficial]"
-                    f'({aviso["enlace"]})'
-                    if aviso["enlace"].startswith("https://")
-                    else "[Consultar AEMET](https://www.aemet.es)"
-                ),
-                "inline": False
-            }
-        ],
+        "fields": campos,
         "footer": {
             "text": "🌦️ MeteoPlacita • Proyecto Placita 2.0"
         }
     }
+
+    # AÑADIR IMAGEN SEGUN EL FENOMENO
+
+    if aviso["imagen"]:
+
+        embed["image"] = {
+            "url": IMAGENES_URL + aviso["imagen"]
+        }
+
+        embed["footer"]["text"] += " • Imagen ilustrativa"
 
     mensaje = {
         "embeds": [embed],
@@ -145,11 +305,14 @@ for aviso in avisos[:MAX_AVISOS]:
 
     peticion = urllib.request.Request(
         DISCORD_URL,
-        data=json.dumps(mensaje).encode("utf-8"),
+        data=json.dumps(
+            mensaje,
+            ensure_ascii=False
+        ).encode("utf-8"),
         headers={
             "Authorization": f"Bot {TOKEN}",
             "Content-Type": "application/json",
-            "User-Agent": "MeteoPlacita/1.0"
+            "User-Agent": "MeteoPlacita/2.0"
         },
         method="POST"
     )
