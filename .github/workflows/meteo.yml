@@ -2,9 +2,12 @@
 name: MeteoPlacita
 
 on:
-  schedule:
-    - cron: '3,13,23,33,43,53 * * * *'
   workflow_dispatch:
+    inputs:
+      inicializar:
+        description: "Registrar avisos actuales sin publicarlos"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -30,6 +33,7 @@ jobs:
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+          INICIALIZAR_HISTORIAL: ${{ inputs.inicializar && 'true' || 'false' }}
         run: python bot.py
 
       - name: Guardar historial de avisos
