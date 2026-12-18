@@ -247,7 +247,13 @@ print("Avisos encontrados:", len(avisos))
 # PUBLICAR EN DISCORD
 # ==========================================
 
+MAX_AVISOS = 5
+contador = 0
+
 for aviso in avisos:
+
+    if contador >= MAX_AVISOS:
+        break
 
     identificador = identificar_aviso(aviso)
 
@@ -355,6 +361,7 @@ for aviso in avisos:
             print("Estado HTTP:", respuesta.status)
             publicados.add(identificador)
             guardar_historial()
+                        contador += 1
 
     except urllib.error.HTTPError as error:
         print("Error HTTP:", error.code)
