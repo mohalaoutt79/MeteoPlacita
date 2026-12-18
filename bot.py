@@ -347,5 +347,21 @@ for aviso in avisos:
         },
         method="POST"
     )
+    try:
+        with urllib.request.urlopen(
+            peticion, timeout=30
+        ) as respuesta:
+            print("Publicado:", aviso["titulo"])
+            print("Estado HTTP:", respuesta.status)
+            publicados.add(identificador)
+            guardar_historial()
 
+    except urllib.error.HTTPError as error:
+        print("Error HTTP:", error.code)
+        print(error.read().decode("utf-8"))
+        raise
+
+    time.sleep(2)
+
+print("Ejecucion finalizada correctamente.")
   
