@@ -34,5 +34,12 @@ peticion = urllib.request.Request(
     method="POST"
 )
 
-with urllib.request.urlopen(peticion) as respuesta:
-    print("Mensaje enviado:", respuesta.status)
+import urllib.error
+
+try:
+    with urllib.request.urlopen(peticion) as respuesta:
+        print("Mensaje enviado:", respuesta.status)
+except urllib.error.HTTPError as error:
+    print("Codigo HTTP:", error.code)
+    print("Respuesta:", error.read().decode("utf-8"))
+    raise
