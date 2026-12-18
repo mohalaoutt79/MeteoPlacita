@@ -8,6 +8,8 @@ import html
 import re
 import time
 import unicodedata
+import hashlib
+from pathlib import Path
 
 # ==========================================
 # CONFIGURACION DE METEOPLACITA
@@ -22,8 +24,36 @@ DISCORD_URL = f"https://discord.com/api/v10/channels/{CHANNEL_ID}/messages"
 
 IMAGENES_URL = "https://raw.githubusercontent.com/mohalaoutt79/MeteoPlacita/main/imagenes/"
 
-MAX_AVISOS = 3
+HISTORIAL = Path("avisos_publicados.json")
 
+if HISTORIAL.exists():
+    publicados = set(
+        json.loads(HISTORIAL.read_text(encoding="utf-8"))
+    )
+else:
+    publicados = set()
+
+
+def identificar_aviso(aviso):
+    contenido = (
+        aviso["titulo"] + "|" +
+        aviso["descripcion"]
+    )
+
+    return hashlib.sha256(
+        contenido.encode("utf-8")
+    ).hexdigest()
+
+
+def guardar_historial():
+    temporal = HISTORIAL.with_suffix(".tmp")
+
+    temporal.write_text(
+        json.dumps(sorted(publicados), indent=2),
+        encoding="utf-8"
+    )
+
+    temporal.replace(HISTORIAL)
 # ==========================================
 # FENOMENOS METEOROLOGICOS
 # ==========================================
@@ -217,8 +247,13 @@ print("Avisos encontrados:", len(avisos))
 # PUBLICAR EN DISCORD
 # ==========================================
 
-for aviso in avisos[:MAX_AVISOS]:
+for aviso in avisos:
 
+    identificador = identificar_aviso(aviso)
+
+    if identificador in publicados:
+        print("Aviso repetido:", aviso["titulo"])
+        continue
     campos = []
 
     if aviso["inicio"] and aviso["fin"]:
@@ -234,11 +269,7 @@ for aviso in avisos[:MAX_AVISOS]:
                 "value": aviso["fin"],
                 "inline": True
             },
-            {
-                "name": "\u200b",
-                "value": "\u200b",
-                "inline": False
-            }
+           
         ])
 
     campos.extend([
@@ -323,6 +354,8 @@ for aviso in avisos[:MAX_AVISOS]:
         ) as respuesta:
             print("Publicado:", aviso["titulo"])
             print("Estado HTTP:", respuesta.status)
+                        publicados.add(identificador)
+            guardar_historial()
 
     except urllib.error.HTTPError as error:
         print("Error HTTP:", error.code)
