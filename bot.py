@@ -348,8 +348,8 @@ for aviso in avisos:
         informacion = informacion[:847].rsplit(" ", 1)[0] + "..."
 
     descripcion_embed = (
-        f'## {aviso["fenomeno"]}\\n'
-        f'**📍 {aviso["zona"]}**\\n\\n'
+        f'## {aviso["fenomeno"]}\n'
+        f'**📍 {aviso["zona"]}**\n\n'
         f'{informacion}'
     )
 
@@ -362,7 +362,7 @@ for aviso in avisos:
     if aviso["inicio"] and aviso["fin"]:
         campos.append({
             "name": "🕒 VIGENCIA",
-            "value": f'**Inicio**  {aviso["inicio"]}\\n**Finalización**  {aviso["fin"]}',
+            "value": f'**Inicio**  {aviso["inicio"]}\n**Finalización**  {aviso["fin"]}',
             "inline": False
         })
     elif aviso["inicio"] or aviso["fin"]:
