@@ -9,6 +9,7 @@ import re
 import time
 import unicodedata
 import hashlib
+import random
 from pathlib import Path
 
 # ==========================================
@@ -117,6 +118,31 @@ def detectar_fenomeno(titulo):
             return nombre, imagen
 
     return "🌦️ Aviso meteorológico", None
+
+
+def seleccionar_imagen(imagen_base):
+    """
+    Busca todas las imágenes de un fenómeno.
+    Ejemplos válidos: lluvias.jpg, lluvias_02.jpg, lluvias-03.png.
+    Si hay varias, elige una al azar en cada aviso nuevo.
+    """
+    if not imagen_base:
+        return None
+
+    carpeta = Path("imagenes")
+    ruta_base = Path(imagen_base)
+    extensiones = {".jpg", ".jpeg", ".png", ".webp"}
+
+    candidatas = sorted(
+        ruta for ruta in carpeta.glob(ruta_base.stem + "*")
+        if ruta.is_file() and ruta.suffix.lower() in extensiones
+    )
+
+    if not candidatas:
+        return None
+
+    elegida = random.choice(candidatas)
+    return elegida.name
 
 
 # ==========================================
@@ -282,39 +308,43 @@ for aviso in avisos:
         print("Aviso repetido:", aviso["titulo"])
         continue
 
+    imagen_elegida = seleccionar_imagen(aviso["imagen"])
+
     campos = []
 
     if aviso["inicio"] and aviso["fin"]:
-
-        campos.extend([
-            {
-                "name": "📅 Inicio del aviso",
-                "value": aviso["inicio"],
-                "inline": True
-            },
-            {
-                "name": "📅 Fin del aviso",
-                "value": aviso["fin"],
-                "inline": True
-            }
-        ])
+        campos.append({
+            "name": "🕒 VIGENCIA DEL AVISO",
+            "value": f"**Desde:** {aviso['inicio']}\n**Hasta:** {aviso['fin']}",
+            "inline": False
+        })
+    elif aviso["inicio"] or aviso["fin"]:
+        campos.append({
+            "name": "🕒 VIGENCIA",
+            "value": aviso["inicio"] or aviso["fin"],
+            "inline": False
+        })
 
     campos.extend([
         {
-            "name": "⚠️ Nivel de peligro",
-            "value": aviso["peligro"],
+            "name": "⚠️ NIVEL DE RIESGO",
+            "value": f"**{aviso['peligro']}** · Nivel {aviso['nivel'].lower()}",
             "inline": True
         },
         {
-            "name": "📡 Fuente oficial",
-            "value": "AEMET",
+            "name": "📍 ZONA AFECTADA",
+            "value": aviso["zona"][:1024],
             "inline": True
         },
         {
-            "name": "🔗 Más información",
+            "name": "🏛️ FUENTE",
+            "value": "Agencia Estatal de Meteorología (AEMET)",
+            "inline": True
+        },
+        {
+            "name": "🔎 AVISO OFICIAL",
             "value": (
-                "[Consultar aviso oficial]"
-                f'({aviso["enlace"]})'
+                f'[Consultar el detalle en AEMET]({aviso["enlace"]})'
                 if aviso["enlace"].startswith("https://")
                 else "[Consultar AEMET](https://www.aemet.es)"
             ),
@@ -322,35 +352,35 @@ for aviso in avisos:
         }
     ])
 
+    informacion = aviso["descripcion"].strip()
+    if len(informacion) > 1100:
+        informacion = informacion[:1097].rsplit(" ", 1)[0] + "..."
+
     descripcion_embed = (
-        f'## {aviso["fenomeno"]}\n'
-        f'**📍 Zona afectada**\n'
-        f'{aviso["zona"]}\n\n'
-        f'**📋 Información oficial**\n'
-        f'{aviso["descripcion"][:3000]}'
+        f'### {aviso["fenomeno"]}\n'
+        f'**{aviso["zona"]}**\n\n'
+        f'{informacion}'
     )
 
     embed = {
         "author": {
-            "name": "🇪🇸 AEMET | METEOALERTA",
+            "name": "🇪🇸 METEOPLACITA · INFORMACIÓN OFICIAL",
             "url": "https://www.aemet.es"
         },
-        "title": f'{aviso["emoji"]} AVISO {aviso["nivel"]}',
+        "title": f'{aviso["emoji"]} ALERTA {aviso["nivel"]}',
         "description": descripcion_embed,
         "color": aviso["color"],
         "fields": campos,
         "footer": {
-            "text": "🌦️ MeteoPlacita • Proyecto Placita 2.0"
+            "text": "🌦️ La Placita · Datos oficiales de AEMET"
         }
     }
 
-    if aviso["imagen"]:
-
+    if imagen_elegida:
         embed["image"] = {
-            "url": IMAGENES_URL + aviso["imagen"]
+            "url": IMAGENES_URL + imagen_elegida
         }
-
-        embed["footer"]["text"] += " • Imagen ilustrativa"
+        embed["footer"]["text"] += " · Fotografía ilustrativa"
 
     mensaje = {
         "embeds": [embed],
