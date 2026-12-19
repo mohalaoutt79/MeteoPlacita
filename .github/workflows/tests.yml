@@ -1,0 +1,32 @@
+name: Pruebas de MeteoPlacita
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+      - feature/meteoplacita-embeds-rotacion
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Sintaxis, imágenes y rotación
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Comprobar sintaxis de bot.py
+        run: python -m py_compile bot.py
+
+      - name: Ejecutar pruebas
+        run: python -m unittest discover -s tests -v
