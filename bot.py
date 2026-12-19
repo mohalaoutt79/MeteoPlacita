@@ -353,8 +353,8 @@ for aviso in avisos:
     peligro = aviso["peligro"].strip()
 
     descripcion_embed = (
-        f"**{aviso['emoji']} AVISO {nivel} · {peligro}**\\n"
-        f"📍 **{zona}**\\n\\n"
+        f"**{aviso['emoji']} AVISO {nivel} · {peligro}**\n"
+        f"📍 **{zona}**\n\n"
         f"{informacion}"
     )
 
