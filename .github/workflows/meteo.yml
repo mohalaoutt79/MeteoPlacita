@@ -45,11 +45,11 @@ jobs:
           git config user.name "MeteoPlacita"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          git add avisos_publicados.json
+          git add avisos_publicados.json rotacion_imagenes.json
 
           if git diff --cached --quiet; then
             echo "No hay avisos nuevos que guardar."
           else
-            git commit -m "Actualizar historial meteorologico"
+            git commit -m "Actualizar historial y rotacion meteorologica"
             git push
           fi

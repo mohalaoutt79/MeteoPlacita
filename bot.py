@@ -26,6 +26,7 @@ IMAGENES_URL = "https://raw.githubusercontent.com/mohalaoutt79/MeteoPlacita/main
 
 MAX_AVISOS = 5
 HISTORIAL = Path("avisos_publicados.json")
+ROTACION = Path("rotacion_imagenes.json")
 
 # ==========================================
 # SISTEMA ANTIDUPLICADOS
@@ -117,6 +118,63 @@ def detectar_fenomeno(titulo):
             return nombre, imagen
 
     return "🌦️ Aviso meteorológico", None
+
+
+def cargar_rotacion():
+    if not ROTACION.exists():
+        return {}
+    try:
+        return json.loads(ROTACION.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        print("Aviso: no se pudo leer la rotación; se inicia desde la primera imagen.")
+        return {}
+
+
+rotacion = cargar_rotacion()
+
+
+def seleccionar_imagen(imagen_base):
+    """
+    Recorre las imágenes de cada fenómeno en orden, sin repetir la última
+    hasta haber pasado por las demás. El avance se guarda tras publicar.
+    """
+    if not imagen_base:
+        return None
+
+    carpeta = Path("imagenes")
+    ruta_base = Path(imagen_base)
+    extensiones = {".jpg", ".jpeg", ".png", ".webp"}
+
+    candidatas = sorted(
+        ruta for ruta in carpeta.glob(ruta_base.stem + "*")
+        if ruta.is_file() and ruta.suffix.lower() in extensiones
+    )
+
+    if not candidatas:
+        return None
+
+    nombres = [ruta.name for ruta in candidatas]
+    ultima = rotacion.get(ruta_base.stem)
+
+    if ultima in nombres:
+        indice = (nombres.index(ultima) + 1) % len(nombres)
+    else:
+        indice = 0
+
+    return nombres[indice]
+
+
+def guardar_rotacion(imagen_base, imagen_elegida):
+    if not imagen_base or not imagen_elegida:
+        return
+
+    rotacion[Path(imagen_base).stem] = imagen_elegida
+    temporal = ROTACION.with_suffix(".tmp")
+    temporal.write_text(
+        json.dumps(rotacion, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    temporal.replace(ROTACION)
 
 
 # ==========================================
@@ -282,39 +340,43 @@ for aviso in avisos:
         print("Aviso repetido:", aviso["titulo"])
         continue
 
+    imagen_elegida = seleccionar_imagen(aviso["imagen"])
+
     campos = []
 
     if aviso["inicio"] and aviso["fin"]:
-
-        campos.extend([
-            {
-                "name": "📅 Inicio del aviso",
-                "value": aviso["inicio"],
-                "inline": True
-            },
-            {
-                "name": "📅 Fin del aviso",
-                "value": aviso["fin"],
-                "inline": True
-            }
-        ])
+        campos.append({
+            "name": "🕒 VIGENCIA DEL AVISO",
+            "value": f"**Desde:** {aviso['inicio']}\n**Hasta:** {aviso['fin']}",
+            "inline": False
+        })
+    elif aviso["inicio"] or aviso["fin"]:
+        campos.append({
+            "name": "🕒 VIGENCIA",
+            "value": aviso["inicio"] or aviso["fin"],
+            "inline": False
+        })
 
     campos.extend([
         {
-            "name": "⚠️ Nivel de peligro",
-            "value": aviso["peligro"],
+            "name": "⚠️ NIVEL DE RIESGO",
+            "value": f"**{aviso['peligro']}** · Nivel {aviso['nivel'].lower()}",
             "inline": True
         },
         {
-            "name": "📡 Fuente oficial",
-            "value": "AEMET",
+            "name": "📍 ZONA AFECTADA",
+            "value": aviso["zona"][:1024],
             "inline": True
         },
         {
-            "name": "🔗 Más información",
+            "name": "🏛️ FUENTE",
+            "value": "Agencia Estatal de Meteorología (AEMET)",
+            "inline": True
+        },
+        {
+            "name": "🔎 AVISO OFICIAL",
             "value": (
-                "[Consultar aviso oficial]"
-                f'({aviso["enlace"]})'
+                f'[Consultar el detalle en AEMET]({aviso["enlace"]})'
                 if aviso["enlace"].startswith("https://")
                 else "[Consultar AEMET](https://www.aemet.es)"
             ),
@@ -322,35 +384,35 @@ for aviso in avisos:
         }
     ])
 
+    informacion = aviso["descripcion"].strip()
+    if len(informacion) > 1100:
+        informacion = informacion[:1097].rsplit(" ", 1)[0] + "..."
+
     descripcion_embed = (
-        f'## {aviso["fenomeno"]}\n'
-        f'**📍 Zona afectada**\n'
-        f'{aviso["zona"]}\n\n'
-        f'**📋 Información oficial**\n'
-        f'{aviso["descripcion"][:3000]}'
+        f'### {aviso["fenomeno"]}\n'
+        f'**{aviso["zona"]}**\n\n'
+        f'{informacion}'
     )
 
     embed = {
         "author": {
-            "name": "🇪🇸 AEMET | METEOALERTA",
+            "name": "🇪🇸 METEOPLACITA · INFORMACIÓN OFICIAL",
             "url": "https://www.aemet.es"
         },
-        "title": f'{aviso["emoji"]} AVISO {aviso["nivel"]}',
+        "title": f'{aviso["emoji"]} ALERTA {aviso["nivel"]}',
         "description": descripcion_embed,
         "color": aviso["color"],
         "fields": campos,
         "footer": {
-            "text": "🌦️ MeteoPlacita • Proyecto Placita 2.0"
+            "text": "🌦️ La Placita · Datos oficiales de AEMET"
         }
     }
 
-    if aviso["imagen"]:
-
+    if imagen_elegida:
         embed["image"] = {
-            "url": IMAGENES_URL + aviso["imagen"]
+            "url": IMAGENES_URL + imagen_elegida
         }
-
-        embed["footer"]["text"] += " • Imagen ilustrativa"
+        embed["footer"]["text"] += " · Fotografía ilustrativa"
 
     mensaje = {
         "embeds": [embed],
@@ -382,6 +444,7 @@ for aviso in avisos:
 
             publicados.add(identificador)
             guardar_historial()
+            guardar_rotacion(aviso["imagen"], imagen_elegida)
             contador += 1
 
     except urllib.error.HTTPError as error:
