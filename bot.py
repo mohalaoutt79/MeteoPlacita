@@ -9,7 +9,6 @@ import re
 import time
 import unicodedata
 import hashlib
-import random
 from pathlib import Path
 
 # ==========================================
@@ -27,6 +26,7 @@ IMAGENES_URL = "https://raw.githubusercontent.com/mohalaoutt79/MeteoPlacita/main
 
 MAX_AVISOS = 5
 HISTORIAL = Path("avisos_publicados.json")
+ROTACION = Path("rotacion_imagenes.json")
 
 # ==========================================
 # SISTEMA ANTIDUPLICADOS
@@ -120,11 +120,23 @@ def detectar_fenomeno(titulo):
     return "🌦️ Aviso meteorológico", None
 
 
+def cargar_rotacion():
+    if not ROTACION.exists():
+        return {}
+    try:
+        return json.loads(ROTACION.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        print("Aviso: no se pudo leer la rotación; se inicia desde la primera imagen.")
+        return {}
+
+
+rotacion = cargar_rotacion()
+
+
 def seleccionar_imagen(imagen_base):
     """
-    Busca todas las imágenes de un fenómeno.
-    Ejemplos válidos: lluvias.jpg, lluvias_02.jpg, lluvias-03.png.
-    Si hay varias, elige una al azar en cada aviso nuevo.
+    Recorre las imágenes de cada fenómeno en orden, sin repetir la última
+    hasta haber pasado por las demás. El avance se guarda tras publicar.
     """
     if not imagen_base:
         return None
@@ -141,8 +153,28 @@ def seleccionar_imagen(imagen_base):
     if not candidatas:
         return None
 
-    elegida = random.choice(candidatas)
-    return elegida.name
+    nombres = [ruta.name for ruta in candidatas]
+    ultima = rotacion.get(ruta_base.stem)
+
+    if ultima in nombres:
+        indice = (nombres.index(ultima) + 1) % len(nombres)
+    else:
+        indice = 0
+
+    return nombres[indice]
+
+
+def guardar_rotacion(imagen_base, imagen_elegida):
+    if not imagen_base or not imagen_elegida:
+        return
+
+    rotacion[Path(imagen_base).stem] = imagen_elegida
+    temporal = ROTACION.with_suffix(".tmp")
+    temporal.write_text(
+        json.dumps(rotacion, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+    temporal.replace(ROTACION)
 
 
 # ==========================================
@@ -412,6 +444,7 @@ for aviso in avisos:
 
             publicados.add(identificador)
             guardar_historial()
+            guardar_rotacion(aviso["imagen"], imagen_elegida)
             contador += 1
 
     except urllib.error.HTTPError as error:
