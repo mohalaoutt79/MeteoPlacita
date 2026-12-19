@@ -1,4 +1,5 @@
 import ast
+import json
 import os
 import tempfile
 import unittest
@@ -30,6 +31,7 @@ def load_rotation_functions():
     ]
     namespace = {
         "unicodedata": unicodedata,
+        "json": json,
         "Path": Path,
         "ROTACION": Path("rotacion_imagenes.json"),
         "rotacion": {},
