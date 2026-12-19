@@ -342,12 +342,27 @@ for aviso in avisos:
 
     imagen_elegida = seleccionar_imagen(aviso["imagen"])
 
-    campos = []
+    # Información limpia y jerarquizada: primero qué ocurre, después dónde y cuándo.
+    informacion = aviso["descripcion"].strip()
+    if len(informacion) > 850:
+        informacion = informacion[:847].rsplit(" ", 1)[0] + "..."
+
+    descripcion_embed = (
+        f'## {aviso["fenomeno"]}\n'
+        f'**📍 {aviso["zona"]}**\n\n'
+        f'{informacion}'
+    )
+
+    campos = [{
+        "name": "⚠️ NIVEL DE PELIGRO",
+        "value": f'**{aviso["emoji"]} {aviso["nivel"]} · {aviso["peligro"]}**',
+        "inline": False
+    }]
 
     if aviso["inicio"] and aviso["fin"]:
         campos.append({
-            "name": "🕒 VIGENCIA DEL AVISO",
-            "value": f"**Desde:** {aviso['inicio']}\n**Hasta:** {aviso['fin']}",
+            "name": "🕒 VIGENCIA",
+            "value": f'**Inicio**  {aviso["inicio"]}\n**Finalización**  {aviso["fin"]}',
             "inline": False
         })
     elif aviso["inicio"] or aviso["fin"]:
@@ -357,55 +372,25 @@ for aviso in avisos:
             "inline": False
         })
 
-    campos.extend([
-        {
-            "name": "⚠️ NIVEL DE RIESGO",
-            "value": f"**{aviso['peligro']}** · Nivel {aviso['nivel'].lower()}",
-            "inline": True
-        },
-        {
-            "name": "📍 ZONA AFECTADA",
-            "value": aviso["zona"][:1024],
-            "inline": True
-        },
-        {
-            "name": "🏛️ FUENTE",
-            "value": "Agencia Estatal de Meteorología (AEMET)",
-            "inline": True
-        },
-        {
-            "name": "🔎 AVISO OFICIAL",
-            "value": (
-                f'[Consultar el detalle en AEMET]({aviso["enlace"]})'
-                if aviso["enlace"].startswith("https://")
-                else "[Consultar AEMET](https://www.aemet.es)"
-            ),
-            "inline": False
-        }
-    ])
-
-    informacion = aviso["descripcion"].strip()
-    if len(informacion) > 1100:
-        informacion = informacion[:1097].rsplit(" ", 1)[0] + "..."
-
-    descripcion_embed = (
-        f'### {aviso["fenomeno"]}\n'
-        f'**{aviso["zona"]}**\n\n'
-        f'{informacion}'
+    enlace_oficial = (
+        aviso["enlace"]
+        if aviso["enlace"].startswith("https://")
+        else "https://www.aemet.es"
     )
 
     embed = {
         "author": {
-            "name": "🇪🇸 METEOPLACITA · INFORMACIÓN OFICIAL",
+            "name": "LA PLACITA  /  METEOROLOGÍA",
             "url": "https://www.aemet.es"
         },
-        "title": f'{aviso["emoji"]} ALERTA {aviso["nivel"]}',
+        "title": f'{aviso["emoji"]} AVISO {aviso["nivel"]}',
         "description": descripcion_embed,
         "color": aviso["color"],
         "fields": campos,
         "footer": {
-            "text": "🌦️ La Placita · Datos oficiales de AEMET"
-        }
+            "text": "AEMET · Información oficial  •  Fotografía ilustrativa"
+        },
+        "url": enlace_oficial
     }
 
     if imagen_elegida:
