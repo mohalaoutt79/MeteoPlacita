@@ -342,27 +342,27 @@ for aviso in avisos:
 
     imagen_elegida = seleccionar_imagen(aviso["imagen"])
 
-    # Información limpia y jerarquizada: primero qué ocurre, después dónde y cuándo.
+    # Diseño compacto: el fenómeno lidera, el nivel y la zona se leen de un vistazo.
     informacion = aviso["descripcion"].strip()
-    if len(informacion) > 850:
-        informacion = informacion[:847].rsplit(" ", 1)[0] + "..."
+    if len(informacion) > 700:
+        informacion = informacion[:697].rsplit(" ", 1)[0] + "..."
+
+    fenomeno = aviso["fenomeno"].strip()
+    zona = aviso["zona"].strip()
+    nivel = aviso["nivel"].strip()
+    peligro = aviso["peligro"].strip()
 
     descripcion_embed = (
-        f'## {aviso["fenomeno"]}\n'
-        f'**📍 {aviso["zona"]}**\n\n'
-        f'{informacion}'
+        f"**{aviso['emoji']} AVISO {nivel} · {peligro}**\\n"
+        f"📍 **{zona}**\\n\\n"
+        f"{informacion}"
     )
 
-    campos = [{
-        "name": "⚠️ NIVEL DE PELIGRO",
-        "value": f'**{aviso["emoji"]} {aviso["nivel"]} · {aviso["peligro"]}**',
-        "inline": False
-    }]
-
+    campos = []
     if aviso["inicio"] and aviso["fin"]:
         campos.append({
             "name": "🕒 VIGENCIA",
-            "value": f'**Inicio**  {aviso["inicio"]}\n**Finalización**  {aviso["fin"]}',
+            "value": f"**{aviso['inicio']}**  →  **{aviso['fin']}**",
             "inline": False
         })
     elif aviso["inicio"] or aviso["fin"]:
@@ -380,15 +380,15 @@ for aviso in avisos:
 
     embed = {
         "author": {
-            "name": "LA PLACITA  /  METEOROLOGÍA",
+            "name": "METEOPLACITA  •  LA PLACITA",
             "url": "https://www.aemet.es"
         },
-        "title": f'{aviso["emoji"]} AVISO {aviso["nivel"]}',
+        "title": f'{aviso["emoji"]} {fenomeno.upper()}',
         "description": descripcion_embed,
         "color": aviso["color"],
         "fields": campos,
         "footer": {
-            "text": "AEMET · Información oficial  •  Fotografía ilustrativa"
+            "text": "Fuente oficial: AEMET  ·  Imagen ilustrativa"
         },
         "url": enlace_oficial
     }
