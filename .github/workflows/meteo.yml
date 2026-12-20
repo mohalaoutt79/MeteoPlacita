@@ -32,6 +32,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Instalar Pillow para las tarjetas
+        run: python -m pip install --upgrade "Pillow>=10,<13"
+
       - name: Ejecutar MeteoPlacita
         env:
           DISCORD_TOKEN: ${{ secrets.DISCORD_TOKEN }}
