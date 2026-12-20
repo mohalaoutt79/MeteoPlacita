@@ -378,6 +378,7 @@ def generar_tarjeta(aviso, imagen_elegida, destino="meteo_placita.png"):
     fuente_zona = cargar_fuente(27)
     fuente_etiqueta = cargar_fuente(17, True)
     fuente_valor = cargar_fuente(27, True)
+    fuente_fecha = cargar_fuente(22, True)
     fuente_pie = cargar_fuente(16)
 
     # Identidad visual.
@@ -410,10 +411,10 @@ def generar_tarjeta(aviso, imagen_elegida, destino="meteo_placita.png"):
     dibujo = ImageDraw.Draw(tarjeta)
 
     dibujo.text((112, 397), "INICIO", font=fuente_etiqueta, fill=(177, 190, 204, 255))
-    dibujo.text((112, 432), aviso["inicio"] or "Consultar AEMET", font=fuente_valor, fill=(255, 255, 255, 255))
+    dibujo.text((112, 432), aviso["inicio"] or "Consultar AEMET", font=fuente_fecha, fill=(255, 255, 255, 255))
 
     dibujo.text((510, 397), "FIN", font=fuente_etiqueta, fill=(177, 190, 204, 255))
-    dibujo.text((510, 432), aviso["fin"] or "Consultar AEMET", font=fuente_valor, fill=(255, 255, 255, 255))
+    dibujo.text((510, 432), aviso["fin"] or "Consultar AEMET", font=fuente_fecha, fill=(255, 255, 255, 255))
 
     dibujo.text((930, 397), "NIVEL DE AVISO", font=fuente_etiqueta, fill=(177, 190, 204, 255))
     dibujo.text((930, 432), aviso["nivel"], font=cargar_fuente(31, True), fill=color_acento + (255,))
