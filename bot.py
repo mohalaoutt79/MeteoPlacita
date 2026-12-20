@@ -436,19 +436,15 @@ def generar_tarjeta(aviso, imagen_elegida, destino="meteo_placita.png"):
     return Path(destino)
 
 
+
 def crear_peticion_discord(tarjeta, enlace_oficial, color):
-    """Prepara el envío multipart para adjuntar la tarjeta como imagen del embed."""
+    """Envía la tarjeta como imagen independiente, sin embed."""
     boundary = "----MeteoPlacitaBoundary7MA4YWxkTrZu0gW"
+
     with open(tarjeta, "rb") as archivo:
         imagen = archivo.read()
 
-    embed = {
-        "color": color,
-        "image": {"url": "attachment://meteo_placita.png"},
-        "url": enlace_oficial
-    }
     mensaje = {
-        "embeds": [embed],
         "allowed_mentions": {"parse": []}
     }
 
