@@ -12,7 +12,7 @@ import hashlib
 from pathlib import Path
 
 # ==========================================
-# METEOPLACITA 3.0 - CONFIGURACION
+# METEOPLACITA 4.0 - TARJETAS GRAFICAS
 # ==========================================
 
 TOKEN = os.environ["DISCORD_TOKEN"]
@@ -323,6 +323,160 @@ if os.environ.get("INICIALIZAR_HISTORIAL") == "true":
 contador = 0
 repetidos = 0
 
+
+
+# ==========================================
+# GENERAR TARJETA GRAFICA
+# ==========================================
+
+def generar_tarjeta(aviso, imagen_elegida, destino="meteo_placita.png"):
+    """Crea una tarjeta meteorológica lista para adjuntar en Discord."""
+    from PIL import Image, ImageDraw, ImageFont
+    import textwrap
+
+    ancho, alto = 1200, 675
+    ruta_imagen = Path("imagenes") / imagen_elegida if imagen_elegida else None
+
+    if ruta_imagen and ruta_imagen.is_file():
+        fondo = Image.open(ruta_imagen).convert("RGB")
+        escala = max(ancho / fondo.width, alto / fondo.height)
+        nuevo = fondo.resize(
+            (int(fondo.width * escala), int(fondo.height * escala)),
+            Image.Resampling.LANCZOS
+        )
+        izquierda = (nuevo.width - ancho) // 2
+        arriba = (nuevo.height - alto) // 2
+        tarjeta = nuevo.crop((izquierda, arriba, izquierda + ancho, arriba + alto)).convert("RGBA")
+    else:
+        tarjeta = Image.new("RGBA", (ancho, alto), (25, 38, 52, 255))
+
+    # Oscurecer la fotografía para que el texto siempre sea legible.
+    capa = Image.new("RGBA", (ancho, alto), (0, 0, 0, 0))
+    pixeles = capa.load()
+    for y in range(alto):
+        alpha = int(35 + 155 * (y / alto) ** 1.7)
+        for x in range(ancho):
+            extra = int(45 * (1 - x / ancho))
+            pixeles[x, y] = (5, 12, 22, min(220, alpha + extra))
+    tarjeta = Image.alpha_composite(tarjeta, capa)
+    dibujo = ImageDraw.Draw(tarjeta)
+
+    def cargar_fuente(tamano, negrita=False):
+        candidatos = [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if negrita
+            else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf" if negrita
+            else "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"
+        ]
+        for archivo in candidatos:
+            if Path(archivo).exists():
+                return ImageFont.truetype(archivo, tamano)
+        return ImageFont.load_default()
+
+    fuente_marca = cargar_fuente(23, True)
+    fuente_titulo = cargar_fuente(58, True)
+    fuente_zona = cargar_fuente(27)
+    fuente_etiqueta = cargar_fuente(17, True)
+    fuente_valor = cargar_fuente(27, True)
+    fuente_fecha = cargar_fuente(22, True)
+    fuente_pie = cargar_fuente(16)
+
+    # Identidad visual.
+    color_acento = (aviso["color"] >> 16 & 255, aviso["color"] >> 8 & 255, aviso["color"] & 255)
+    dibujo.rounded_rectangle((76, 62, 86, 116), radius=5, fill=color_acento + (255,))
+    dibujo.text((108, 68), "PROYECTO PLACITA 2.0", font=fuente_marca, fill=(255, 255, 255, 245))
+
+    titulo = re.sub(r"^[^\w]+", "", aviso["fenomeno"]).strip().upper()
+    if len(titulo) > 25:
+        fuente_titulo = cargar_fuente(48, True)
+    dibujo.rounded_rectangle((76, 160, 88, 265), radius=6, fill=color_acento + (255,))
+    dibujo.text((112, 165), titulo, font=fuente_titulo, fill=(255, 255, 255, 255))
+
+    zona = aviso["zona"].strip()
+    if len(zona) > 65:
+        zona = zona[:62].rsplit(" ", 1)[0] + "..."
+    dibujo.text((112, 245), zona, font=fuente_zona, fill=(238, 243, 248, 255))
+
+    # Panel inferior con la vigencia y el nivel del aviso.
+    panel = Image.new("RGBA", (ancho, alto), (0, 0, 0, 0))
+    panel_dibujo = ImageDraw.Draw(panel)
+    panel_dibujo.rounded_rectangle(
+        (76, 365, 1124, 585),
+        radius=22,
+        fill=(10, 19, 31, 224),
+        outline=(255, 255, 255, 35),
+        width=2
+    )
+    tarjeta = Image.alpha_composite(tarjeta, panel)
+    dibujo = ImageDraw.Draw(tarjeta)
+
+    dibujo.text((112, 397), "INICIO", font=fuente_etiqueta, fill=(177, 190, 204, 255))
+    dibujo.text((112, 432), aviso["inicio"] or "Consultar AEMET", font=fuente_fecha, fill=(255, 255, 255, 255))
+
+    dibujo.text((510, 397), "FIN", font=fuente_etiqueta, fill=(177, 190, 204, 255))
+    dibujo.text((510, 432), aviso["fin"] or "Consultar AEMET", font=fuente_fecha, fill=(255, 255, 255, 255))
+
+    dibujo.text((930, 397), "NIVEL DE AVISO", font=fuente_etiqueta, fill=(177, 190, 204, 255))
+    dibujo.text((930, 432), aviso["nivel"], font=cargar_fuente(31, True), fill=color_acento + (255,))
+
+    dibujo.text(
+        (112, 525),
+        "FUENTE: AEMET  ·  AVISOS OFICIALES",
+        font=fuente_pie,
+        fill=(205, 215, 225, 255)
+    )
+    dibujo.text(
+        (930, 525),
+        "LA PLACITA",
+        font=fuente_pie,
+        fill=(205, 215, 225, 255)
+    )
+
+    tarjeta.convert("RGB").save(destino, format="PNG", optimize=True)
+    return Path(destino)
+
+
+def crear_peticion_discord(tarjeta, enlace_oficial, color):
+    """Prepara el envío multipart para adjuntar la tarjeta como imagen del embed."""
+    boundary = "----MeteoPlacitaBoundary7MA4YWxkTrZu0gW"
+    with open(tarjeta, "rb") as archivo:
+        imagen = archivo.read()
+
+    embed = {
+        "color": color,
+        "image": {"url": "attachment://meteo_placita.png"},
+        "url": enlace_oficial
+    }
+    mensaje = {
+        "embeds": [embed],
+        "allowed_mentions": {"parse": []}
+    }
+
+    partes = [
+        f"--{boundary}\r\n".encode(),
+        b'Content-Disposition: form-data; name="payload_json"\r\n',
+        b"Content-Type: application/json\r\n\r\n",
+        json.dumps(mensaje, ensure_ascii=False).encode("utf-8"),
+        b"\r\n",
+        f"--{boundary}\r\n".encode(),
+        b'Content-Disposition: form-data; name="files[0]"; filename="meteo_placita.png"\r\n',
+        b"Content-Type: image/png\r\n\r\n",
+        imagen,
+        b"\r\n",
+        f"--{boundary}--\r\n".encode()
+    ]
+
+    return urllib.request.Request(
+        DISCORD_URL,
+        data=b"".join(partes),
+        headers={
+            "Authorization": f"Bot {TOKEN}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+            "User-Agent": "MeteoPlacita/4.0"
+        },
+        method="POST"
+    )
+
 # ==========================================
 # PUBLICAR EN DISCORD
 # ==========================================
@@ -342,89 +496,22 @@ for aviso in avisos:
 
     imagen_elegida = seleccionar_imagen(aviso["imagen"])
 
-    # Diseño compacto: el fenómeno lidera, el nivel y la zona se leen de un vistazo.
-    informacion = aviso["descripcion"].strip()
-    if len(informacion) > 700:
-        informacion = informacion[:697].rsplit(" ", 1)[0] + "..."
-
-    fenomeno = aviso["fenomeno"].strip()
-    zona = aviso["zona"].strip()
-    nivel = aviso["nivel"].strip()
-    peligro = aviso["peligro"].strip()
-
-    descripcion_embed = (
-        f"**{aviso['emoji']} AVISO {nivel} · {peligro}**\n"
-        f"📍 **{zona}**\n\n"
-        f"{informacion}"
-    )
-
-    campos = []
-    if aviso["inicio"] and aviso["fin"]:
-        campos.append({
-            "name": "🕒 VIGENCIA",
-            "value": f"**{aviso['inicio']}**  →  **{aviso['fin']}**",
-            "inline": False
-        })
-    elif aviso["inicio"] or aviso["fin"]:
-        campos.append({
-            "name": "🕒 VIGENCIA",
-            "value": aviso["inicio"] or aviso["fin"],
-            "inline": False
-        })
-
     enlace_oficial = (
         aviso["enlace"]
         if aviso["enlace"].startswith("https://")
         else "https://www.aemet.es"
     )
 
-    embed = {
-        "author": {
-            "name": "METEOPLACITA  •  LA PLACITA",
-            "url": "https://www.aemet.es"
-        },
-        "title": f'{aviso["emoji"]} {fenomeno.upper()}',
-        "description": descripcion_embed,
-        "color": aviso["color"],
-        "fields": campos,
-        "footer": {
-            "text": "Fuente oficial: AEMET  ·  Imagen ilustrativa"
-        },
-        "url": enlace_oficial
-    }
-
-    if imagen_elegida:
-        embed["image"] = {
-            "url": IMAGENES_URL + imagen_elegida
-        }
-        embed["footer"]["text"] += " · Fotografía ilustrativa"
-
-    mensaje = {
-        "embeds": [embed],
-        "allowed_mentions": {
-            "parse": []
-        }
-    }
-
-    peticion = urllib.request.Request(
-        DISCORD_URL,
-        data=json.dumps(
-            mensaje,
-            ensure_ascii=False
-        ).encode("utf-8"),
-        headers={
-            "Authorization": f"Bot {TOKEN}",
-            "Content-Type": "application/json",
-            "User-Agent": "MeteoPlacita/3.0"
-        },
-        method="POST"
+    tarjeta = generar_tarjeta(aviso, imagen_elegida)
+    peticion = crear_peticion_discord(
+        tarjeta,
+        enlace_oficial,
+        aviso["color"]
     )
 
     try:
-        with urllib.request.urlopen(
-            peticion, timeout=30
-        ) as respuesta:
-            print("Publicado:", aviso["titulo"])
+        with urllib.request.urlopen(peticion, timeout=30) as respuesta:
+            print("Publicado como tarjeta gráfica:", aviso["titulo"])
             print("Estado HTTP:", respuesta.status)
 
             publicados.add(identificador)
@@ -436,6 +523,9 @@ for aviso in avisos:
         print("Error HTTP:", error.code)
         print(error.read().decode("utf-8"))
         raise
+    finally:
+        if tarjeta.exists():
+            tarjeta.unlink()
 
     time.sleep(2)
 
@@ -444,7 +534,7 @@ for aviso in avisos:
 # ==========================================
 
 print("-----------------------------------")
-print("METEOPLACITA 3.0")
+print("METEOPLACITA 4.0 - TARJETAS GRAFICAS")
 print("Avisos encontrados:", len(avisos))
 print("Nuevos avisos publicados:", contador)
 print("Avisos repetidos omitidos:", repetidos)
